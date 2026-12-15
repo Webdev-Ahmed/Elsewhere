@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  // Stored lowercase. Used in profile URLs, so it is unique and case-insensitive.
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sessions Session[]
+  worlds   World[]
+}
+
+// Only a SHA-256 hash of the session token is stored, so a leaked database
+// can't be used to sign in. The real token lives only in the user's cookie.
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+enum Visibility {
+  PRIVATE
+  PUBLIC
+}
+
+model World {
+  id          String     @id @default(cuid())
+  ownerId     String
+  name        String
+  // Unique per owner. Together with the owner's username it forms the world's
+  // address: /username/slug.
+  slug        String
+  description String     @default("")
+  genre       String?
+  period      String?
+  visibility  Visibility @default(PRIVATE)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  owner   User    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  entries Entry[]
+
+  @@unique([ownerId, slug])
+  @@index([ownerId])
+}
+
+enum EntryType {
+  PLACE
+  PERSON
+  EVENT
+  LORE
+}
+
+// One written record in a world. Its address is /username/world/section/slug.
+model Entry {
+  id        String    @id @default(cuid())
+  worldId   String
+  type      EntryType
+  title     String
+  // Unique within the world and kept when the title changes, so links never break.
+  slug      String
+  body      String    @default("")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  world World @relation(fields: [worldId], references: [id], onDelete: Cascade)
+
+  @@unique([worldId, slug])
+  @@index([worldId, type])
+}
